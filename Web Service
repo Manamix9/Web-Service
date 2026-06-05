@@ -1,0 +1,75 @@
+const express = require('express');
+const crypto = require('crypto');
+const axios = require('axios');
+
+const app = express();
+
+const CHANNEL_SECRET = process.env.LINE_CHANNEL_SECRET || 'ใส่_CHANNEL_SECRET_ของคุณที่นี่';
+const CHANNEL_ACCESS_TOKEN = process.env.LINE_CHANNEL_ACCESS_TOKEN || 'ใส่_CHANNEL_ACCESS_TOKEN_ของคุณที่นี่';
+
+// ตัวแปรเก็บเมนู
+const MENU_TEXT = `🥤 เมนูเครื่องดื่ม Bonita (เย็น/ปั่น)
+
+🍵 ชาและกาแฟ (เย็น/ปั่น)
+• ชาไทย 35/40
+• ชาเขียว 35/40
+• กาแฟ 40/45
+• โกโก้ 40/45
+• ชาดำเย็น 35
+• ชามะนาว 30
+
+🥛 นมและปั่น
+• โอวัลติน 35/40
+• นมสด 35/40
+• นมเผือก 35/40
+• นมชมพู 35/40
+• นมเขียว 35/40
+• โอริโอ้ปั่นนมสด 45
+• เฉาก๊วยนมสด 35
+
+🥤 โซดาและน้ำอัดลม (แก้วละ 25)
+• แดงโซดา, สตรอว์เบอร์รี่โซดา, แอปเปิ้ลโซดา, บลูฮาวายโซดา
+• โค้ก, ส้มแฟนต้า, แดงแฟนต้า, สไปรท์, เขียวแฟนต้า
+
+🧊 น้ำแข็ง
+• แก้วเล็ก 5
+• น้ำแข็งโอ่ง 7
+
+🏠 ส่งถึงห้อง +5 บาท (เฉพาะตึก A)`;
+
+// Middleware
+app.use(express.json({ verify: (req, res, buf) => { req.rawBody = buf; } }));
+
+// ฟังก์ชันตอบกลับ
+async function replyMessage(replyToken, messages) {
+  await axios.post('https://api.line.me/v2/bot/message/reply', { replyToken, messages }, {
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${CHANNEL_ACCESS_TOKEN}` }
+  });
+}
+
+// ระบบประมวลผลคำสั่ง
+async function handleEvent(event) {
+  if (event.type !== 'message' || event.message.type !== 'text') return;
+  const text = event.message.text.trim();
+  const replyToken = event.replyToken;
+
+  // ส่วนของการเช็คคำสั่งจาก Rich Menu
+  if (text === 'เมนู') {
+    await replyMessage(replyToken, [{ type: 'text', text: MENU_TEXT }]);
+  } 
+  else if (text === 'สั่ง') {
+    await replyMessage(replyToken, [{ type: 'text', text: 'ทักแชทบอกรายการที่ต้องการพร้อมระบุเลขห้องได้เลยค่ะ (เฉพาะตึก A เท่านั้น)' }]);
+  }
+  else {
+    await replyMessage(replyToken, [{ type: 'text', text: 'สวัสดีค่ะ! กดดูเมนูจากปุ่มด้านล่างได้เลยนะคะ' }]);
+  }
+}
+
+app.post('/webhook', async (req, res) => {
+  const events = req.body.events || [];
+  await Promise.all(events.map(handleEvent));
+  res.status(200).send('OK');
+});
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => console.log(`✅ Server running on port ${PORT}`));
